@@ -23,13 +23,15 @@ o una carga de baja tensión y confirma que el relé es activo en bajo.
 
 ## Preparación
 
-1. Copia `secrets.example.h` como `secrets.h` y completa SSID, contraseña,
-   URL HTTPS pública del backend y `NODE_API_KEY`.
-2. Copia `root_ca.example.h` como `root_ca.h` y pega el certificado raíz de la
-   CA que firma el endpoint HTTPS. No uses `client.setInsecure()` en producción.
-3. Abre `sketch.ino` en Arduino IDE o el proyecto en Wokwi.
-4. Instala las librerías listadas en `libraries.txt`.
-5. Selecciona una placa ESP32 Dev Module y carga el firmware.
+1. Crea `secrets.h` y `root_ca.h` en la misma carpeta que el `sketch.ino` que
+   vas a compilar. Sigue la
+   [guía de configuración del nodo en el README](../../README.md#conectar-y-configurar-el-nodo-esp32-opcional):
+   ahí se explica cómo rellenar Wi-Fi, `BACKEND_BASE`, `NODE_API_KEY` y el
+   certificado raíz PEM. No publiques estos archivos ni uses
+   `client.setInsecure()` en producción.
+2. Abre el sketch adecuado en Arduino IDE o el proyecto en Wokwi.
+3. Instala las librerías listadas en `libraries.txt`.
+4. Selecciona una placa ESP32 Dev Module y carga el firmware.
 
 ## Prueba paso a paso
 

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Droplets, Thermometer, Wifi, WifiOff } from 'lucide-react'
 import { SensorReading, ValveState } from '../../services/api'
 import { TrafficLight } from './TrafficLight'
@@ -6,11 +6,45 @@ import { TrafficLight } from './TrafficLight'
 interface Props {
   sensor: SensorReading
   valve?: ValveState
-  onToggleValve: (valve_id: string, action: 'open' | 'close') => void
-  onToggleAuto: (valve_id: string, auto: boolean) => void
+  onToggleValve: (valve_id: string, action: 'open' | 'close') => Promise<void> | void
+  onToggleAuto: (valve_id: string, auto: boolean) => Promise<void> | void
+  /** Motivo de suspensión del sistema (por ejemplo «FAILSAFE: sin heartbeat…»). */
+  suspensionReason?: string
 }
 
-export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onToggleAuto }) => {
+// Traduce un error de axios a un mensaje que el usuario pueda entender.
+function describeError(error: any): string {
+  const status: number | undefined = error?.response?.status
+  const detail = error?.response?.data?.detail
+  if (status === 403) return 'El acceso público (ngrok) es de solo lectura. Controla la válvula desde http://localhost.'
+  if (status === 404) return 'El servidor no encontró esta válvula.'
+  if (status) return `El servidor rechazó la orden (HTTP ${status}${typeof detail === 'string' ? `: ${detail}` : ''}).`
+  return 'No hay conexión con el servidor; la orden no se envió.'
+}
+
+export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onToggleAuto, suspensionReason }) => {
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null)
+  const noteTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(noteTimer.current), [])
+
+  const run = async (action: () => Promise<void> | void, okText: string) => {
+    if (busy) return
+    setBusy(true)
+    setNote(null)
+    try {
+      await action()
+      setNote({ text: okText, ok: true })
+    } catch (error) {
+      setNote({ text: describeError(error), ok: false })
+    } finally {
+      setBusy(false)
+      window.clearTimeout(noteTimer.current)
+      noteTimer.current = window.setTimeout(() => setNote(null), 8000)
+    }
+  }
+  const failsafe = (suspensionReason || '').startsWith('FAILSAFE')
+
   const desiredOpen = valve?.desired_status === 'open'
   const actualOpen = valve?.actual_status === 'open'
   const isAuto = valve?.auto_mode ?? true
@@ -90,7 +124,7 @@ export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onTogg
           {/* Mode toggle */}
           <div className="flex gap-2 mb-2">
             <button
-              onClick={() => onToggleAuto(valve.valve_id, true)}
+              onClick={() => run(() => onToggleAuto(valve.valve_id, true), 'Modo automático activado.')} disabled={busy}
               className="flex-1 py-1.5 rounded-lg text-xs font-medium transition-all"
               style={{
                 background: isAuto ? 'rgba(74,222,128,0.15)' : '#1e2a18',
@@ -101,7 +135,7 @@ export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onTogg
               AUTO
             </button>
             <button
-              onClick={() => onToggleAuto(valve.valve_id, false)}
+              onClick={() => run(() => onToggleAuto(valve.valve_id, false), 'Modo manual activado.')} disabled={busy}
               className="flex-1 py-1.5 rounded-lg text-xs font-medium transition-all"
               style={{
                 background: !isAuto ? 'rgba(251,191,36,0.15)' : '#1e2a18',
@@ -117,8 +151,8 @@ export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onTogg
           {!isAuto && (
             <div className="flex gap-2">
               <button
-                onClick={() => onToggleValve(valve.valve_id, 'open')}
-                disabled={desiredOpen}
+                onClick={() => run(() => onToggleValve(valve.valve_id, 'open'), failsafe ? 'Orden enviada, pero el sistema está en failsafe y la cerrará.' : 'Orden de abrir enviada. «Real» cambia cuando el nodo lo confirme.')}
+                disabled={desiredOpen || busy}
                 className="flex-1 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-40"
                 style={{
                   background: desiredOpen ? 'rgba(74,222,128,0.08)' : 'rgba(74,222,128,0.2)',
@@ -129,8 +163,8 @@ export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onTogg
                 Abrir
               </button>
               <button
-                onClick={() => onToggleValve(valve.valve_id, 'close')}
-                disabled={!desiredOpen}
+                onClick={() => run(() => onToggleValve(valve.valve_id, 'close'), 'Orden de cerrar enviada.')}
+                disabled={!desiredOpen || busy}
                 className="flex-1 py-2 rounded-lg text-xs font-semibold transition-all disabled:opacity-40"
                 style={{
                   background: !desiredOpen ? 'rgba(239,68,68,0.08)' : 'rgba(239,68,68,0.2)',
@@ -141,6 +175,16 @@ export const ZoneCard: React.FC<Props> = ({ sensor, valve, onToggleValve, onTogg
                 Cerrar
               </button>
             </div>
+          )}
+          {!isAuto && failsafe && (
+            <p className="text-xs mt-2" style={{ color: '#fbbf24' }}>
+              Failsafe activo: el nodo no envía señal hace más de 90 s. Conecta el ESP32 para poder regar manualmente.
+            </p>
+          )}
+          {note && (
+            <p className="text-xs mt-2" role="status" aria-live="polite" style={{ color: note.ok ? '#4ade80' : '#fca5a5' }}>
+              {note.text}
+            </p>
           )}
 
           {isAuto && (

@@ -85,6 +85,7 @@ export const Zones: React.FC = () => {
                 valve={valve}
                 onToggleValve={handleToggleValve}
                 onToggleAuto={handleToggleAuto}
+                suspensionReason={status?.suspension_reason}
               />
             </div>
           )
