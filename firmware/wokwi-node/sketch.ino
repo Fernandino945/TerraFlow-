@@ -8,13 +8,19 @@
 #include "root_ca.h"
 #include <time.h>
 
-const char* INGEST_URL = BACKEND_BASE "/api/sensors/ingest";
-const char* HEARTBEAT_URL = BACKEND_BASE "/api/sensors/gateway/heartbeat";
-
 const char* ssid = WIFI_SSID;
 const char* password = WIFI_PASS;
 const char* SENSOR_ID     = "sensor_zone_1";
 bool timeSynced = false;
+
+String buildBackendUrl(const char* path) {
+  String base = BACKEND_BASE;
+  while (base.endsWith("/")) {
+    base.remove(base.length() - 1);
+  }
+  return base + path;
+}
+
 // --- VÁLVULA (relé activo en bajo) ---
 const uint8_t VALVE_PIN = 26;                                  // IN1 del módulo de relé
 const unsigned long COMM_TIMEOUT_MS = 60000;                   // HU-26: sin heartbeat válido por 60 s
@@ -317,7 +323,8 @@ int enviarLectura(float tempC, int porcentajeHumedad, int valorHumedadRaw) {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
 
   int code = -1;
-  if (http.begin(client, INGEST_URL)) {
+  const String url = buildBackendUrl("/api/sensors/ingest");
+  if (http.begin(client, url)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("X-API-Key", NODE_API_KEY);
     code = http.POST(body);
@@ -380,7 +387,8 @@ int enviarHeartbeat() {
   http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
 
   int code = -1;
-  if (http.begin(client, HEARTBEAT_URL)) {
+  const String url = buildBackendUrl("/api/sensors/gateway/heartbeat");
+  if (http.begin(client, url)) {
     http.addHeader("Content-Type", "application/json");
     http.addHeader("X-API-Key", NODE_API_KEY);
     code = http.POST(body);

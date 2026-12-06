@@ -1,0 +1,138 @@
+/* ============================================================
+   TerraFlow · modo oscuro
+   Se activa con <html data-theme="dark">. Las partes claras
+   (papel, tarjetas crema) pasan a un negro suave; el verde de
+   marca, la barra superior y la foto del huerto se mantienen.
+   ============================================================ */
+
+/* ---------- Botón de tema (también en modo claro) ---------- */
+.tf-theme-toggle{display:inline-flex;align-items:center;justify-content:center;width:40px;min-height:40px;padding:0;border:1px solid #cbe0b446;border-radius:9px;background:transparent;color:#d6e6c6;transition:.2s}
+.tf-theme-toggle:hover{background:#ffffff14;transform:translateY(-1px)}
+.tf-theme-toggle:focus-visible{outline:3px solid #e2af66;outline-offset:3px}
+
+/* ---------- Botón de ubicación y aviso ---------- */
+.tf-nav-actions{position:relative}
+.tf-nav-locate{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 13px;border:1px solid #cbe0b446;border-radius:9px;background:transparent;color:#d6e6c6;font-size:12px;font-weight:700;transition:.2s}
+.tf-nav-locate:hover:not(:disabled){background:#ffffff14;transform:translateY(-1px)}
+.tf-nav-locate:disabled{opacity:.7;cursor:progress}
+.tf-nav-locate:focus-visible{outline:3px solid #e2af66;outline-offset:3px}
+.tf-nav-locate.is-locating svg{animation:tf-pulse 1s ease-in-out infinite}
+@keyframes tf-pulse{50%{opacity:.35}}
+.tf-nav-toast{position:absolute;top:calc(100% + 22px);right:0;z-index:60;max-width:min(360px,86vw);padding:11px 15px;border:1px solid #b3d69160;border-radius:10px;background:#183a2d;color:#eef2e3;font-size:12px;line-height:1.45;box-shadow:0 12px 30px #0000004d;animation:tf-content-in .25s ease both}
+.tf-nav-toast.is-error{border-color:#d49a6a;background:#4a2f22;color:#ffe9d6}
+@media(max-width:720px){.tf-nav-locate span{display:none}.tf-nav-locate{width:40px;padding:0}.tf-nav-toast{top:calc(100% + 10px)}}
+
+/* ---------- Botón Actualizar: gira mientras se recargan los datos ---------- */
+.tf-nav-refresh.is-spinning svg{animation:tf-spin .8s linear infinite}
+@keyframes tf-spin{to{transform:rotate(360deg)}}
+
+/* ---------- Todo lo que está debajo de la barra superior reaparece al actualizar ---------- */
+.tf-app>:not(.tf-navbar){animation:tf-content-in .45s ease both}
+@keyframes tf-content-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---------- Paleta oscura ---------- */
+html[data-theme='dark']{
+  color-scheme:dark;
+  --tf-paper:#16181a;
+  --tf-ink:#e7ebe4;
+  --tf-border:#34393e;
+  --bg-deep:#16181a;
+  --bg-card:#1c2924;
+  --bg-surface:#233229;
+  --border:#31453a;
+  --text-primary:#eef2ea;
+  --text-muted:#9fb3a3;
+}
+html[data-theme='dark'],
+html[data-theme='dark'] body,
+html[data-theme='dark'] .tf-app,
+html[data-theme='dark'] .tf-dashboard,
+html[data-theme='dark'] .tf-app>.flex-1{background:#16181a!important;color:#e7ebe4}
+html[data-theme='dark'] ::selection{background:#3d5a46;color:#f1f5ee}
+
+/* Barra superior y cargador: más profundos, mismo verde */
+html[data-theme='dark'] .tf-navbar{background:#101a15;box-shadow:0 5px 22px #00000066}
+html[data-theme='dark'] .tf-client-loader{background:#101a15}
+
+/* Foto de portada: el desvanecido final llega al negro suave */
+html[data-theme='dark'] .tf-hero__fade{background:linear-gradient(180deg,#16181a00 0%,#16181a80 38%,#16181a 100%)}
+
+/* Títulos y textos */
+html[data-theme='dark'] .tf-eyebrow{color:#8fae9b}
+html[data-theme='dark'] .tf-section-head__note,
+html[data-theme='dark'] .tf-count,
+html[data-theme='dark'] .tf-efficiency__top p,
+html[data-theme='dark'] .tf-flow-note p,
+html[data-theme='dark'] .tf-offline-intro p{color:#98a89d}
+html[data-theme='dark'] .tf-connection{color:#8fd1a8}
+html[data-theme='dark'] .tf-connection.is-offline{color:#e8a97a}
+
+/* Tarjetas de métricas */
+html[data-theme='dark'] .tf-metric,
+html[data-theme='dark'] .tf-metric--green,
+html[data-theme='dark'] .tf-metric--red{background:#1f2326;border-color:#2f3438;box-shadow:0 10px 25px #00000040}
+html[data-theme='dark'] .tf-metric__head{color:#98a89d}
+html[data-theme='dark'] .tf-metric__value{color:#dcebd2}
+html[data-theme='dark'] .tf-metric__icon{border-color:#3a4147;background:#262b2f}
+
+/* Aviso de riego suspendido */
+html[data-theme='dark'] .tf-suspension{background:#2c2618;border-color:#7a6030;color:#ecd29a}
+html[data-theme='dark'] .tf-suspension__tag{background:#4a3c1c;color:#f3dfb2}
+html[data-theme='dark'] .tf-stale-note{color:#d9b27a}
+
+/* Panel de eficiencia hídrica */
+html[data-theme='dark'] .tf-efficiency{background:#1c2022;border-color:#2f3438;box-shadow:0 16px 34px #00000040}
+html[data-theme='dark'] .tf-period-picker{background:#16191b;border-color:#31373b}
+html[data-theme='dark'] .tf-period-picker button{color:#9fb0a4}
+html[data-theme='dark'] .tf-eff-stat,
+html[data-theme='dark'] .tf-zone-comparison{background:#222729;border-color:#32383c}
+html[data-theme='dark'] .tf-chart-heading strong,
+html[data-theme='dark'] .tf-flow-note strong{color:#dfe9d8}
+html[data-theme='dark'] .tf-icon-button{background:#262b2e;border-color:#3a4146;color:#a9c9b0}
+html[data-theme='dark'] .tf-icon-button:hover{background:#2f3a33}
+html[data-theme='dark'] .tf-bar-label{color:#a9b9ad}
+html[data-theme='dark'] .tf-bar-value{color:#b6c8bb}
+html[data-theme='dark'] .tf-bar--reference,
+html[data-theme='dark'] .tf-legend__reference{background:#4a5249}
+html[data-theme='dark'] .tf-legend{border-top-color:#2f3539}
+html[data-theme='dark'] .tf-flow-note{background:#1f2527;border-color:#2f363a}
+html[data-theme='dark'] .tf-flow-note__icon{background:#2c3a31;color:#a9d1ae}
+
+/* Estados vacíos, carga y sin conexión */
+html[data-theme='dark'] .tf-data-state,
+html[data-theme='dark'] .tf-empty{background:#1f2326;border-color:#2f3438;color:#98a89d}
+html[data-theme='dark'] .tf-data-state strong,
+html[data-theme='dark'] .tf-empty strong{color:#dbe7d4}
+html[data-theme='dark'] .tf-data-state>svg,
+html[data-theme='dark'] .tf-empty>svg{color:#8fb99a}
+html[data-theme='dark'] .tf-spinner{border-color:#3a4640;border-top-color:#9bd47a}
+html[data-theme='dark'] .tf-footer{border-top-color:#2f3539;color:#7f8e84}
+html[data-theme='dark'] .tf-skeleton{background:linear-gradient(135deg,#1f2326,#2a2f33);border-color:#2f3438;box-shadow:none}
+html[data-theme='dark'] .tf-skeleton:after{background:linear-gradient(105deg,transparent 22%,#ffffff14 48%,transparent 70%)}
+html[data-theme='dark'] .tf-skeleton--signal{background:linear-gradient(130deg,#1d3b2d,#284a38);border-color:#2c5240}
+html[data-theme='dark'] .tf-offline-intro{background:#1f2326;border-color:#2f3438}
+html[data-theme='dark'] .tf-offline-intro h2{color:#e1ecda}
+html[data-theme='dark'] .tf-offline-intro__mark{background:#3a2f21;border-color:#6b5230;color:#e5b27a}
+
+/* Tarjetas generales (zonas, páginas internas): negro-verdoso suave */
+html[data-theme='dark'] .tf-app .card{background:#1c2924;border-color:#31453a;color:#eef2ea}
+html[data-theme='dark'] .tf-zone-wrap .card:hover{border-color:#5e8f6b}
+
+/* Formularios y campos de las páginas internas */
+html[data-theme='dark'] input,
+html[data-theme='dark'] select,
+html[data-theme='dark'] textarea{color-scheme:dark}
+
+/* Barras de desplazamiento */
+html[data-theme='dark'] ::-webkit-scrollbar-track{background:#16181a}
+html[data-theme='dark'] ::-webkit-scrollbar-thumb{background:#34393e}
+
+@media(prefers-reduced-motion:reduce){
+  .tf-nav-refresh.is-spinning svg{animation-duration:2s!important;animation-iteration-count:1!important}
+  .tf-app>:not(.tf-navbar){animation:none}
+}
+
+/* ---------- Cuatro indicadores del estado del predio: cuadrícula de 2 × 2 ---------- */
+.tf-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tf-metrics .tf-metric{min-height:150px}
+@media(max-width:720px){.tf-metrics .tf-metric{min-height:118px}}

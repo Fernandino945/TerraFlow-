@@ -26,29 +26,254 @@ terraflow/
 
 ---
 
-## 🚀 Inicio rápido
+## 🚀 Instalación y primer arranque
 
-### Prerrequisitos
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y corriendo
-- Puertos libres: **80**, **5173**, **8000**, **27017**
+La forma recomendada para ejecutar TerraFlow desde un clon limpio es Docker Compose.
+No necesitas instalar Python, Node.js ni MongoDB en tu equipo: Docker instala las
+dependencias dentro de los contenedores.
 
-### 1. Levantar todo el sistema
+### Requisitos
 
-```bash
+- Git, para clonar el repositorio.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) instalado y
+  abierto (incluye Docker Compose v2). En Linux, Docker Engine y el plugin Compose.
+- Conexión a Internet durante la primera instalación, para descargar imágenes y
+  dependencias.
+- Puertos **80**, **5173**, **8000** y **27017** disponibles en tu equipo.
+
+### 1. Clonar el repositorio
+
+Desde una terminal, ve a la carpeta donde quieras guardar el proyecto y ejecuta:
+
+```powershell
+git clone https://github.com/Fernandino945/TerraFlow-.git
+cd TerraFlow-
+```
+
+Si ya descargaste el repositorio desde GitHub como ZIP, descomprímelo y abre una
+terminal en la carpeta que contiene `docker-compose.yml`.
+
+### 2. Preparar la configuración local
+
+Crea el archivo `.env` a partir de la plantilla:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Abre `.env` y reemplaza `NODE_API_KEY=cambia_esta_clave` por una clave aleatoria
+propia (por ejemplo, una cadena larga de al menos 32 caracteres). Esta clave se
+usa para autenticar las peticiones del nodo ESP32; no compartas ni publiques el
+archivo `.env`. Para el dashboard y la API local se puede completar el arranque
+sin conectar un ESP32.
+
+### 3. (Opcional) Habilitar datos simulados
+
+Por defecto `SIMULATE_SENSORS=false`: el dashboard arranca, pero las lecturas
+provienen de sensores físicos y no habrá datos de demostración si todavía no has
+conectado un nodo. Para probar la interfaz sin hardware, abre
+`docker-compose.yml` y cambia `SIMULATE_SENSORS=false` por
+`SIMULATE_SENSORS=true` antes de iniciar los servicios.
+
+### 4. Construir e iniciar los servicios
+
+Con Docker Desktop abierto, desde la raíz del proyecto ejecuta:
+
+```powershell
 docker compose up --build
 ```
 
-Primera vez demora ~3-5 minutos mientras descarga imágenes e instala dependencias (incluye MongoDB).
+La primera ejecución descarga las imágenes de MongoDB, Python, Node y Nginx e
+instala las dependencias; puede tardar varios minutos. Deja esta terminal abierta
+para ver los logs. Cuando los servicios estén listos, abre el dashboard en el
+navegador. Para ejecutar en segundo plano, usa `docker compose up -d --build`.
 
-### 2. Acceder a la aplicación
+### 5. Comprobar que inició correctamente
 
-| Servicio         | URL                          |
-|------------------|------------------------------|
-| Dashboard web    | http://localhost             |
-| Dashboard (dev)  | http://localhost:5173        |
-| API REST         | http://localhost:8000/api    |
-| Swagger UI       | http://localhost:8000/docs   |
-| MongoDB          | mongodb://localhost:27017    |
+En otra terminal, desde la carpeta del proyecto, puedes revisar el estado:
+
+```powershell
+docker compose ps
+```
+
+Comprueba también que la API responde:
+
+```powershell
+Invoke-RestMethod http://localhost/api/health
+```
+
+Debe responder con estado `ok`. Si activaste el simulador, espera unos segundos
+y recarga el dashboard para ver las lecturas generadas.
+
+### 6. Abrir la aplicación
+
+| Servicio | URL |
+|---|---|
+| Dashboard (a través de Nginx) | http://localhost |
+| Dashboard de desarrollo Vite | http://localhost:5173 |
+| API (documentación interactiva) | http://localhost/docs |
+| API (comprobación de estado) | http://localhost/api/health |
+| MongoDB (conexión local) | `mongodb://localhost:27017` |
+
+El puerto **8000** también expone directamente la API y su documentación en
+`http://localhost:8000/docs`. Los puertos de los contenedores están publicados
+solo en la máquina local.
+
+### Conectar y configurar el nodo ESP32 (opcional)
+
+El dashboard y el backend se pueden probar sin hardware usando el simulador. Para
+recibir datos reales, además de iniciar TerraFlow, hay que preparar el ESP32 y
+darle una URL HTTPS pública para comunicarse con el backend. Sigue estos pasos en
+orden; la [guía de prueba de hardware](firmware/wokwi-node/HARDWARE-TEST.md)
+contiene el pinout, las pruebas eléctricas y la secuencia completa para validar
+el relé y la válvula.
+
+#### 1. Instalar las herramientas y elegir el sketch
+
+1. Instala [Arduino IDE 2](https://www.arduino.cc/en/software).
+2. En Arduino IDE, instala el soporte de placas ESP32 de Espressif desde el
+   Administrador de placas y selecciona **ESP32 Dev Module**.
+3. Este repositorio contiene dos copias del firmware. Para Arduino IDE abre
+   `firmware/wokwi-node/sketch/sketch.ino`; para Wokwi se usa
+   `firmware/wokwi-node/sketch.ino`. No mezcles archivos entre las dos carpetas:
+   los archivos `secrets.h` y `root_ca.h` deben estar junto al `sketch.ino` que
+   vas a compilar.
+4. Instala las librerías `OneWire` y `DallasTemperature` indicadas en
+   `firmware/wokwi-node/libraries.txt` desde el Administrador de bibliotecas de
+   Arduino.
+
+#### 2. Crear `secrets.h` con los datos del nodo
+
+El archivo `.env` del proyecto configura la clave del backend, pero no configura
+el Wi-Fi ni el firmware. Crea un archivo llamado `secrets.h` en la misma carpeta
+del sketch que elegiste y completa estas cuatro definiciones:
+
+```cpp
+#pragma once
+
+#define WIFI_SSID    "NOMBRE_DE_TU_WIFI_2_4_GHZ"
+#define WIFI_PASS    "CONTRASENA_DE_TU_WIFI"
+#define BACKEND_BASE "https://TU-DOMINIO-PUBLICO"
+#define NODE_API_KEY "PEGA_AQUI_LA_MISMA_CLAVE_QUE_EN_ENV"
+```
+
+- `WIFI_SSID` y `WIFI_PASS`: nombre y contraseña de la red Wi-Fi a la que se
+  conectará el ESP32. Usa una red compatible con ESP32 (2,4 GHz).
+- `BACKEND_BASE`: dirección HTTPS pública que se obtiene en el paso de ngrok;
+  no agregues `/api` ni una barra final. El firmware construye las rutas de la
+  API a partir de esta dirección.
+- `NODE_API_KEY`: debe coincidir exactamente con `NODE_API_KEY` en el `.env` de
+  la raíz. Si las claves no coinciden, el backend rechazará las lecturas y los
+  heartbeats.
+
+Si todavía no generaste una clave, en PowerShell puedes crear una aleatoria con:
+
+```powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+$NODE_API_KEY = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$NODE_API_KEY
+```
+
+Copia el valor que imprime el último comando tanto en `.env` como en
+`secrets.h`. Si cambias la clave de `.env` después de iniciar el backend,
+recréalo para aplicar el cambio:
+
+```powershell
+docker compose up -d --force-recreate backend
+```
+
+#### 3. Crear `root_ca.h` para HTTPS
+
+El ESP32 valida el certificado HTTPS del servidor; para ello necesita el
+certificado raíz de la autoridad certificadora (CA) que firma el certificado de
+tu dominio público. Crea `root_ca.h` junto al sketch y usa esta estructura,
+reemplazando el texto de ejemplo por el certificado raíz completo:
+
+```cpp
+#pragma once
+
+const char* ROOT_CA_PEM = R"EOF(
+-----BEGIN CERTIFICATE-----
+PEGA_AQUI_TODO_EL_CERTIFICADO_RAIZ_PEM
+-----END CERTIFICATE-----
+)EOF";
+```
+
+Obtén el certificado raíz desde la cadena de certificados del dominio HTTPS
+(por ejemplo, abre el dominio en el navegador, consulta su certificado y exporta
+el certificado raíz de la cadena en formato PEM/Base-64). Copia el certificado
+completo, incluidos `BEGIN CERTIFICATE` y `END CERTIFICATE`; no dejes el texto
+de ejemplo. No pegues aquí la clave privada del servidor ni el certificado de
+cliente. No desactives la validación TLS con `setInsecure()`.
+
+#### 4. Iniciar el backend público y completar la URL
+
+El backend de Docker está publicado solo en la máquina local; el ESP32 y Wokwi no
+pueden usar `localhost` para alcanzarlo. Para recibir peticiones del nodo desde
+fuera del equipo, sigue la sección
+[Acceso remoto seguro con ngrok](#-acceso-remoto-seguro-con-ngrok). Inicia
+ngrok después de levantar Docker, copia la URL HTTPS que muestra y úsala como
+`BACKEND_BASE` en `secrets.h`. Mantén ngrok en ejecución mientras el nodo esté
+conectado. Si la URL cambia, actualízala en `secrets.h` y vuelve a cargar el
+firmware.
+
+La política de ngrok permite la telemetría y los heartbeats autenticados del
+nodo, pero bloquea las operaciones de escritura del dashboard desde Internet.
+Usa el dashboard local (`http://localhost`) para operar el sistema.
+
+#### 5. Compilar, cargar y verificar
+
+1. Conecta el ESP32 por USB y abre el sketch elegido en Arduino IDE.
+2. Selecciona la placa **ESP32 Dev Module** y el puerto serie correspondiente;
+   compila y carga el firmware.
+3. Abre el Monitor serie a **115200 baudios**. Confirma la conexión Wi-Fi y la
+   sincronización de hora.
+4. Busca `HEARTBEAT -> 200`. El código `200` confirma que el backend aceptó el
+   heartbeat; las lecturas del sensor se envían aproximadamente cada 30 segundos.
+5. Abre el dashboard y revisa el estado del nodo y las lecturas. Si no aparece
+   conexión, confirma la URL, que ngrok siga activo, que la clave de ambos
+   archivos coincida y que `root_ca.h` contenga el certificado correcto.
+
+Si algo falla, revisa primero estos casos:
+
+| Síntoma | Qué revisar |
+|---|---|
+| No compila y falta `OneWire.h` o `DallasTemperature.h` | Instala ambas librerías desde el Administrador de bibliotecas y vuelve a compilar. |
+| El monitor serie no muestra conexión Wi-Fi | Comprueba `WIFI_SSID`, `WIFI_PASS` y que la red sea de 2,4 GHz. |
+| El heartbeat devuelve HTTP `401` o `403` | Confirma que `NODE_API_KEY` en `.env` y `secrets.h` sea idéntica y que recreaste el backend después de cambiar `.env`. |
+| Falla la conexión HTTPS/TLS | Confirma que `BACKEND_BASE` sea la URL HTTPS actual de ngrok y que `root_ca.h` tenga el certificado raíz que corresponde a esa cadena TLS. |
+| El heartbeat responde `200`, pero no hay lecturas | Revisa la conexión del sensor y el cableado con la guía de hardware; el heartbeat por sí solo no confirma que la sonda esté midiendo. |
+
+No conectes una válvula ni una carga de tensión de red hasta completar las
+pruebas seguras indicadas en la [guía de hardware](firmware/wokwi-node/HARDWARE-TEST.md).
+
+#### Protección de archivos locales
+
+`.env`, `secrets.h` y `root_ca.h` pueden contener datos privados o configuración
+local. El repositorio los excluye de Git mediante `.gitignore`; no los publiques,
+no los subas como parte de un commit y no compartas capturas que muestren sus
+valores. Cada persona que clone el proyecto debe crear sus propios archivos.
+
+### Arranques posteriores
+
+Una vez construidas las imágenes, inicia los servicios con:
+
+```powershell
+docker compose up -d
+```
+
+Para ver los logs mientras se ejecuta en segundo plano:
+
+```powershell
+docker compose logs -f
+```
+
+Los datos de MongoDB persisten en un volumen de Docker aunque detengas los
+contenedores. Para detenerlos sin borrar la base de datos, ejecuta
+`docker compose down`.
 
 ---
 
@@ -149,7 +374,7 @@ Edita `docker-compose.yml` para personalizar:
 |-------------------------------|-------------------------|--------------------------------------------|
 | `LATITUDE` / `LONGITUDE`      | `-33.45` / `-70.66`     | Coordenadas iniciales del predio          |
 | `LOCATION_NAME`               | `Predio Principal`      | Nombre del predio                         |
-| `SIMULATE_SENSORS`            | `true`                  | Simular sensores IoT                      |
+| `SIMULATE_SENSORS`            | `false`                 | Simular sensores IoT                      |
 | `FROST_TEMP_THRESHOLD`        | `8.0`                   | °C bajo el que se suspende riego          |
 | `RAIN_SUSPENSION_THRESHOLD`   | `5.0`                   | mm lluvia/12h para suspender riego        |
 | `MONGO_URI`                   | `mongodb://mongo:27017` | Cadena de conexión a MongoDB              |
@@ -163,11 +388,13 @@ Edita `docker-compose.yml` para personalizar:
 Para acceder al dashboard desde internet y recibir telemetría del ESP32:
 
 1. Copia `.env.example` a `.env` y define una clave aleatoria en `NODE_API_KEY`.
-   Usa exactamente la misma clave en `NODE_API_KEY` dentro de
-   `firmware/wokwi-node/secrets.h`. Ambos archivos contienen secretos y no deben
-   agregarse al repositorio.
+   Usa exactamente el mismo valor en `NODE_API_KEY` dentro del `secrets.h` que
+   está junto al sketch elegido. Consulta
+   [la configuración del nodo ESP32](#conectar-y-configurar-el-nodo-esp32-opcional)
+   para crear esos archivos y revisar los demás valores.
 2. Inicia los servicios con `docker compose up -d --build`.
-3. Configura ngrok una vez con tu token privado:
+3. Instala ngrok desde [ngrok.com/download](https://ngrok.com/download) y
+   configura una vez tu token privado:
 
    ```powershell
    ngrok config add-authtoken "TU_TOKEN_NGROK"
@@ -179,9 +406,9 @@ Para acceder al dashboard desde internet y recibir telemetría del ESP32:
    ngrok http 80 --traffic-policy-file .\ngrok-policy.yml
    ```
 
-5. Copia la URL HTTPS que muestra ngrok en `BACKEND_BASE` de
-   `firmware/wokwi-node/secrets.h` (sin `/` al final) y vuelve a cargar el
-   firmware. Si ngrok asigna otra URL, actualízala también en el firmware.
+5. Copia la URL HTTPS que muestra ngrok en `BACKEND_BASE` del `secrets.h` que
+   está junto al sketch elegido (sin `/` al final) y vuelve a cargar el firmware.
+   Si ngrok asigna otra URL, actualízala también en el firmware.
 
 La política permite las consultas del dashboard y únicamente los `POST` de
 `/api/sensors/ingest` y `/api/sensors/gateway/heartbeat`. El backend exige

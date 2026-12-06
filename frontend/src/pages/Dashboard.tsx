@@ -18,6 +18,12 @@ import {
   commandValve, fetchAlerts, fetchIrrigationSchedule, fetchNodeStatus, fetchSensorHistory, fetchSystemStatus, fetchWeather, setValveAutoMode,
 } from '../services/api'
 
+// El backend entrega la hora en UTC sin sufijo «Z»; se agrega para no desfasar la comparación.
+const isFresh = (timestamp: string, maxSeconds: number) => {
+  const ms = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(timestamp) ? timestamp : `${timestamp}Z`)
+  return Number.isFinite(ms) && Date.now() - ms <= maxSeconds * 1000
+}
+
 export const Dashboard: React.FC = () => {
   const statusFetcher = useCallback(() => fetchSystemStatus(), [])
   const weatherFetcher = useCallback(() => fetchWeather(), [])
@@ -32,35 +38,19 @@ export const Dashboard: React.FC = () => {
   const { data: nodes, loading: nodesLoading, error: nodesError, refetch: refetchNodes } = usePolling<NodeStatus[]>(nodesFetcher, 10000)
 
   const handleToggleValve = async (valve_id: string, action: 'open' | 'close') => {
-    try {
-      await commandValve(valve_id, action, 'Intervención manual desde dashboard')
-      refetchStatus()
-    } catch (error) {
-      console.error('No se pudo cambiar la válvula', error)
-    }
+    await commandValve(valve_id, action, 'Intervención manual desde dashboard')
+    refetchStatus()
   }
 
   const handleToggleAuto = async (valve_id: string, auto: boolean) => {
-    try {
-      await setValveAutoMode(valve_id, auto)
-      refetchStatus()
-    } catch (error) {
-      console.error('No se pudo cambiar el modo de la válvula', error)
-    }
+    await setValveAutoMode(valve_id, auto)
+    refetchStatus()
   }
 
   const { data: schedule } = usePolling(scheduleFetcher, 60000)
-  const { setConnection, refreshVersion } = useContext(TerraFlowContext)
-  const refreshAll = useCallback(() => {
-    refetchStatus()
-    refetchWeather()
-    refetchAlerts()
-    refetchHistory()
-    refetchNodes()
-  }, [refetchStatus, refetchWeather, refetchAlerts, refetchHistory, refetchNodes])
-  useEffect(() => {
-    if (refreshVersion > 0) refreshAll()
-  }, [refreshVersion, refreshAll])
+  // El botón «Actualizar» de la barra superior vuelve a montar esta página (App.tsx),
+  // así que todos los paneles piden sus datos de nuevo sin recargar el navegador.
+  const { setConnection } = useContext(TerraFlowContext)
   const now = format(new Date(), "EEEE d 'de' MMMM, HH:mm", { locale: es })
   const nodeList = Array.isArray(nodes) ? nodes : null
   const alertList = Array.isArray(alerts) ? alerts : null
@@ -71,6 +61,21 @@ export const Dashboard: React.FC = () => {
   const historyMessage = historyError || (history && !historyList ? 'La API devolvió un historial con formato inesperado.' : null)
   const weatherMessage = weatherError || (weather && !weatherData ? 'La API devolvió un pronóstico con formato inesperado.' : null)
   const onlineNodes = nodeList?.filter(node => node.node_status === 'online').length ?? null
+  // Dos lecturas de temperatura, cada una con su fuente:
+  //  · Sensor: DS18B20 del ESP32. Solo cuenta si hay un nodo en línea con una lectura reciente
+  //    (si el sensor falla, el nodo sigue enviando heartbeat pero ya no envía temperatura).
+  //  · Clima: pronóstico de Open-Meteo para la ubicación guardada.
+  const liveNode = nodeList?.find(node => node.node_status === 'online' && node.current_source === 'esp32' && node.last_reading && Number.isFinite(node.last_reading.temperature) && isFresh(node.last_reading.timestamp, 120)) ?? null
+  const sensorTemp = liveNode?.last_reading ? liveNode.last_reading.temperature : null
+  const sensorNote = sensorTemp !== null
+    ? `Sensor DS18B20 · ${liveNode?.zone_name ?? 'nodo'}`
+    : nodesLoading && !nodeList ? 'Consultando nodos'
+    : nodeList?.some(node => node.node_status === 'online') ? 'Sensor sin lectura reciente'
+    : 'Sin sensor en línea'
+  const weatherTemp = weatherData ? weatherData.current_temp : null
+  const weatherNote = weatherLoading && !weatherData ? 'Consultando estación'
+    : weatherMessage && weatherData ? 'Último pronóstico disponible'
+    : weatherData ? 'Clima · Open-Meteo' : 'Sin datos del clima'
   const activeAlerts = alertList?.filter(alert => !alert.acknowledged).length ?? null
   const zones = Array.isArray(status?.zones) ? status.zones : []
   const valves = Array.isArray(status?.valves) ? status.valves : []
@@ -124,7 +129,8 @@ export const Dashboard: React.FC = () => {
               <div className="tf-metrics">
                 <Metric label="Zonas en línea" value={onlineNodes === null ? '—' : onlineNodes} suffix={valves.length ? `/ ${valves.length}` : undefined} icon={<Leaf size={17} />} tone="green" note={nodesLoading ? 'Actualizando nodos' : nodesMessage && nodeList ? 'Último dato disponible' : 'Nodos ESP32'} />
                 <Metric label="Alertas activas" value={activeAlerts === null ? '—' : activeAlerts} icon={<AlertTriangle size={17} />} tone={alertList?.some(alert => !alert.acknowledged && alert.level === 'critical') ? 'red' : 'amber'} note={alertsMessage && alertList ? 'Último dato disponible' : 'Pendientes de atención'} />
-                <Metric label="Temperatura" value={weatherData?.current_temp.toFixed(1) ?? '—'} suffix="°C" icon={<Thermometer size={17} />} tone="earth" note={weatherLoading && !weatherData ? 'Consultando estación' : weatherMessage && weatherData ? 'Último dato disponible' : 'Lectura ambiente'} />
+                <Metric label="Temperatura del sensor" value={sensorTemp === null ? '—' : sensorTemp.toFixed(1)} suffix="°C" icon={<Thermometer size={17} />} tone="green" note={sensorNote} />
+                <Metric label="Temperatura del clima" value={weatherTemp === null ? '—' : weatherTemp.toFixed(1)} suffix="°C" icon={<CloudSun size={17} />} tone="earth" note={weatherNote} />
               </div>
             </section>
 
@@ -132,7 +138,7 @@ export const Dashboard: React.FC = () => {
               <div className="tf-subhead"><div><span className="tf-eyebrow">02 / PARCELAS</span><h3>Zonas de cultivo</h3></div><span className="tf-count">{zones.length.toString().padStart(2, '0')} zonas</span></div>
               {zones.length ? <div className="tf-zone-grid">{zones.map((zone, index) => {
                 const valve = valves.find(item => item.valve_id === zone.sensor_id.replace('sensor_', ''))
-                return <div className="tf-zone-wrap" key={zone.sensor_id}><span className="tf-zone-number">PARCELA {String(index + 1).padStart(2, '0')}</span><ZoneCard sensor={zone} valve={valve} onToggleValve={handleToggleValve} onToggleAuto={handleToggleAuto} /></div>
+                return <div className="tf-zone-wrap" key={zone.sensor_id}><span className="tf-zone-number">PARCELA {String(index + 1).padStart(2, '0')}</span><ZoneCard sensor={zone} valve={valve} onToggleValve={handleToggleValve} onToggleAuto={handleToggleAuto} suspensionReason={status?.suspension_reason} /></div>
               })}</div> : <EmptyPanel title="Sin zonas registradas" detail="Cuando la API informe parcelas, aparecerán aquí sus lecturas y controles." />}
             </section>
 

@@ -1,3 +1,4 @@
+import logging
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from app.core import database as db
@@ -5,6 +6,7 @@ from app.core.config import settings
 from app.services import weather_service
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 class UserLocation(BaseModel):
@@ -40,7 +42,11 @@ async def set_location(location: UserLocation):
     settings.LONGITUDE = location.longitude
     settings.LOCATION_NAME = location.location_name
 
-    # Forzar refresco del pronóstico con la nueva ubicación
-    await weather_service.refresh_cache()
+    # Forzar refresco del pronóstico con la nueva ubicación. Si Open-Meteo no responde,
+    # la ubicación ya quedó guardada: se registra el aviso y el pronóstico se actualizará después.
+    try:
+        await weather_service.refresh_cache()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Ubicación guardada, pero no se pudo refrescar el pronóstico: %s", exc)
 
     return location
